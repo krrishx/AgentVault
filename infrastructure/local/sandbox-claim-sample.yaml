@@ -1,0 +1,43 @@
+apiVersion: extensions.agents.x-k8s.io/v1alpha1
+kind: SandboxTemplate
+metadata:
+  name: bounded-python-template
+  namespace: default
+spec:
+  podTemplate:
+    metadata:
+      labels:
+        agentvault.io/template: bounded-python
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+      containers:
+      - name: python-exec
+        image: python:3.11-alpine
+        command: ["python", "-c", "import sys; print('AgentVault Python Template Executed Successfully'); sys.exit(0)"]
+        resources:
+          limits:
+            cpu: "500m"
+            memory: "256Mi"
+          requests:
+            cpu: "100m"
+            memory: "64Mi"
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+---
+apiVersion: extensions.agents.x-k8s.io/v1alpha1
+kind: SandboxClaim
+metadata:
+  name: sample-task-claim
+  namespace: default
+spec:
+  templateRef:
+    name: bounded-python-template

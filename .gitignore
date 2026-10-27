@@ -1,0 +1,47 @@
+# AgentVault .gitignore
+
+# Dependencies
+node_modules/
+vendor/
+
+# Binaries & build artifacts
+bin/
+dist/
+build/
+*.exe
+*.dll
+*.so
+*.dylib
+*.out
+
+# Environment & Local Secrets (NEVER COMMIT)
+.env
+.env.local
+.env.*.local
+*.kubeconfig
+kubeconfig*
+*.pem
+*.key
+*.crt
+*.pfx
+secrets/
+credentials/
+
+# OS and IDE Files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Local runtime & testing artifacts
+*.log
+artifacts/
+tmp/
+.cache/
+coverage/
+*.coverprofile
+
+# Kubernetes / kind temporary state
+.kind/

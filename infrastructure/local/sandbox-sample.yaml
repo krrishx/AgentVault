@@ -1,0 +1,60 @@
+apiVersion: agents.x-k8s.io/v1alpha1
+kind: Sandbox
+metadata:
+  name: hello-sandbox
+  namespace: default
+  labels:
+    app.kubernetes.io/managed-by: agentvault
+    agentvault.io/sample: "true"
+spec:
+  podTemplate:
+    metadata:
+      labels:
+        agentvault.io/sandbox: hello-sandbox
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: sandbox-runner
+        image: alpine:3.19
+        command:
+        - /bin/sh
+        - -c
+        - |
+          echo "=== AgentVault Hello World Sandbox ==="
+          echo "Timestamp: $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+          echo "User: $(id)"
+          echo "Kernel: $(uname -a)"
+          echo "Status: Execution successful and bounded."
+          echo "======================================="
+          exit 0
+        resources:
+          limits:
+            cpu: "250m"
+            memory: "128Mi"
+            ephemeral-storage: "100Mi"
+          requests:
+            cpu: "50m"
+            memory: "64Mi"
+            ephemeral-storage: "50Mi"
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: tmp-scratch
+          mountPath: /tmp
+      volumes:
+      - name: tmp-scratch
+        emptyDir:
+          medium: Memory
+          sizeLimit: 16Mi
