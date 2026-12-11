@@ -1,0 +1,7 @@
+-- AgentVault v2.0 Minimal MVP Down Migration
+
+DROP TABLE IF EXISTS audit_events CASCADE;
+DROP TABLE IF EXISTS sandbox_refs CASCADE;
+DROP TABLE IF EXISTS task_events CASCADE;
+DROP TABLE IF EXISTS tasks CASCADE;
+DROP TABLE IF EXISTS users CASCADE;

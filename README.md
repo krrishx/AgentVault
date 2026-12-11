@@ -78,6 +78,53 @@ or in PowerShell:
 
 ---
 
+## Control Plane Backend & Database (Phase 02)
+
+### 1. Local Database (PostgreSQL)
+
+Start PostgreSQL via Docker Compose:
+```bash
+docker compose up -d
+```
+Default connection string:
+`postgres://agentvault:agentvault_dev_password@localhost:5432/agentvault?sslmode=disable`
+
+### 2. Database Migrations
+
+Run database migrations using the standalone migration CLI:
+```bash
+cd backend
+# Check migration status
+go run ./cmd/migrate -status
+
+# Apply pending migrations (up)
+go run ./cmd/migrate -up
+
+# Roll back the latest migration (down)
+go run ./cmd/migrate -down
+```
+
+### 3. Run the Control Plane API
+
+Start the backend API server (runs on `http://localhost:8090` by default):
+```bash
+cd backend
+go run ./cmd/server
+```
+
+Health check probes:
+- **Liveness**: `curl -i http://localhost:8090/api/v1/health/live` (returns HTTP 200 if process is active)
+- **Readiness**: `curl -i http://localhost:8090/api/v1/health/ready` (returns HTTP 200 when PostgreSQL is connected; returns HTTP 503 if PostgreSQL is unreachable)
+
+### 4. Run Backend Tests
+
+```bash
+cd backend
+go test -v ./...
+```
+
+---
+
 ## Current Status & Next Steps
 
 See [docs/implementation-status.md](docs/implementation-status.md) for current phase progress, environment audit, and known blockers.

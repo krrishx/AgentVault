@@ -1,0 +1,8 @@
+*.exe
+*.out
+*.log
+*.test
+.env
+.env.*
+coverage/
+tmp/

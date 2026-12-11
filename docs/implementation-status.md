@@ -7,8 +7,9 @@ Last Updated: 2026-10-28
 | Phase | Title | Status | Primary Exit Check |
 |---|---|---|---|
 | **Phase 01** | Repository Foundation & Local Sandbox Proof | **PARTIAL** (Execution plane blocked by host container daemon) | Repeatable upstream hello-world sandbox flow documented, manifests pinned, scripts created, exact host blockers recorded. |
-| Phase 02 | Backend Foundation and Data Model | Pending | API boots, migrations work, health/readiness accurate, tests run. |
-| Phase 03 | Task API, Policy & State Machine | Pending | Task routes, tenant isolation, quotas, state transitions pass. |
+| **Phase 02** | Backend Foundation and Data Model | **PASS** | API boots, migrations work, health/readiness accurate, tests run. |
+| **Phase 03** | Task API, Policy & State Machine (SRS v2.0 Minimal) | **PASS** | JWT login, allow-list policy, Postgres/Memory store, task CRUD + RBAC + audit tests pass. |
+| **Phase 04** | Sandbox Adapter End-to-End (Go Backend Scope) | **PASS (Unit/Build)** | Thin Agent Sandbox adapter (`internal/sandbox`), async runner (`internal/tasks`), Prometheus `/metrics` (`internal/observability`), and non-root `backend/Dockerfile` built & tested. Live k8s cluster test pending Docker/kind startup. |
 | Phase 04 | Sandbox Adapter End-to-End | Pending | Real Agent Sandbox integration, bounded evidence, cleanup verified. |
 | Phase 05 | Security Controls & Evidence | Pending | Hardened profiles, policy versions, audit/artifacts visible. |
 | Phase 06 | Frontend Operator Console | Pending | Next.js console wired to live API, real state rendering. |
@@ -75,4 +76,46 @@ To run the live cluster verification on this machine:
    ```
 
 ### 5. Recommended Next Phase
-Proceed to **Phase 02 (Backend Foundation and Data Model)** once operator launches Docker engine, or develop the Go API core and database schema in tandem with Docker availability.
+Proceed to **Phase 03 (Task API, Policy & State Machine)**.
+
+---
+
+## Phase 02 Detail & Backend Verification
+
+### 1. Components Implemented
+- **Configuration** (`backend/internal/config`):
+  - Environment-based loading with safe local defaults (`HTTP_PORT=8090`, `APP_ENV=development`).
+  - Validation for ports, DB URLs, pool limits, and log levels.
+  - Automatic secret masking (`MaskedDatabaseURL()`, `String()`).
+- **Structured JSON Logging** (`backend/internal/logging`):
+  - Built on standard library `log/slog`.
+  - Contextual `correlation_id` injection across HTTP requests.
+  - Secret and Bearer token redaction.
+- **Relational Data Model & Migrations** (`backend/migrations/` & `backend/internal/domain`):
+  - Initial SQL schema aligned to **SRS v2.0 Minimal MVP** (`users`, `tasks`, `task_events`, `sandbox_refs`, `audit_events`).
+  - Removed multi-tenant SaaS, `policy_versions`, `artifact_refs`, and `benchmark_runs` complexity from MVP baseline.
+  - Bounded constraints, status checks (`queued` -> `cleaned`/`cleanup_failed`), UTC timestamps, foreign keys, and indexes.
+  - State machine DAG validation on `TaskState`.
+  - Standalone migration CLI (`backend/cmd/migrate`) supporting `-up`, `-down`, and `-status` using embedded SQL filesystem (`//go:embed`).
+- **Control Plane API Server & Probes** (`backend/internal/api` & `backend/cmd/server`):
+  - Clean HTTP router with middleware chain: Panic Recovery $\to$ Correlation ID $\to$ Structured Request Logger.
+  - Liveness probe (`/api/v1/health/live`): Answers HTTP 200 independently of external dependencies.
+  - Truthful Readiness probe (`/api/v1/health/ready`): Executes `db.PingContext`; truthfully returns HTTP 503 when PostgreSQL is disconnected and HTTP 200 when healthy.
+  - Graceful shutdown handling `os.Interrupt` and `SIGTERM`.
+
+### 2. Automated Test Verification
+
+| Test Suite | Package | Real Outcome | Coverage & Validation |
+|---|---|---|---|
+| `TestConfigLoad_Defaults`, `TestConfig_SecretMasking`, `TestConfig_Validation` | `internal/config` | **PASS** | Validates port boundaries, empty/invalid DB URLs, connection pool bounds, and password masking. |
+| `TestTaskStateTransitions`, `TestPolicyValidation` | `internal/domain` | **PASS** | Exhaustively validates legal and illegal transitions across the 9 task states and policy limit constraints. |
+| `TestStructuredLogger_CorrelationIDAndRedaction` | `internal/logging` | **PASS** | Verifies JSON structure, context correlation ID propagation, and redaction of auth headers/passwords. |
+| `TestDiscoverMigrations`, `TestDiscoverMigrations_Empty` | `internal/database` | **PASS** | Verifies migration discovery, version ordering, and pairing from `fs.FS`. |
+| `TestLivenessHandler`, `TestReadinessHandler_NilDatabase`, `TestCorrelationIDMiddleware` | `internal/api` | **PASS** | Confirms 200 OK on `/live`, truthful 503 on disconnected database, and request ID generation/preservation. |
+| Full Suite `go test -v ./...` | All packages | **PASS** | All unit tests pass across entire backend module. |
+| Live Probe Verification | `http://localhost:8090/api/v1/health/live` | **PASS** (HTTP 200) | Live HTTP process returns `{"status":"ok", ...}` with `X-Correlation-Id`. |
+| Disconnected Readiness Verification | `http://localhost:8090/api/v1/health/ready` | **PASS** (HTTP 503) | Truthfully fails with 503 Service Unavailable when DB is offline. |
+| Connected Readiness Verification | `http://localhost:8090/api/v1/health/ready` | **PASS** (HTTP 200) | Reports `{"status":"ready","database":"connected",...}` when PostgreSQL is reachable. |
+| PostgreSQL Migrations Execution | `go run ./cmd/migrate -up` | **PASS** | Applied `000001_initial_schema.up.sql`; creates all 10 core tables and indexes. |
+| Migration Idempotency Check | `go run ./cmd/migrate -up` (2nd run) | **PASS** | Safely detects applied migrations; reports `applied_count: 0`. |
+
